@@ -1,0 +1,441 @@
+#!/bin/bash
+
+
+CONFIG_FILE="${1:-"$HOME/.config/bspwm/bspwm.d/picom.conf"}"
+
+PLUG="${2:-23483}"
+
+TMP_DIR="/tmp/picom-gui.values"
+#TMP_DIR="."
+
+mkdir -p $TMP_DIR
+
+_is_shadow="$(sedscripts get_kv --strict shadow = dne $CONFIG_FILE)"
+_shadow_radius="$(sedscripts get_kv --strict shadow-radius = dne $CONFIG_FILE)"
+_parsed_shadow_opacity="$(sedscripts get_kv --strict shadow-opacity = dne $CONFIG_FILE)"
+_shadow_opacity=$(echo "scale=2; $_parsed_shadow_opacity * 100" | bc)
+_shadow_offset_x=" $(sedscripts get_kv --strict shadow-offset-x = dne $CONFIG_FILE),-50..50,1,1" # Never forget to add a space in case of negative numbers
+_shadow_offset_y=" $(sedscripts get_kv --strict shadow-offset-y = dne $CONFIG_FILE),-50..50,1,1"
+
+_shadow_color="$(sedscripts get_kv --trim-spaces --trim-semicolon --trim-quotes shadow-color = dne $CONFIG_FILE | sed 's/#//' )"
+
+
+_is_fading="$(sedscripts get_kv --strict fading = dne $CONFIG_FILE)"
+_parsed_fade_in_step="$(sedscripts get_kv --strict fade-in-step = dne $CONFIG_FILE)"
+_parsed_fade_out_step="$(sedscripts get_kv --strict fade-out-step = dne $CONFIG_FILE)"
+_fade_in_step=$(echo "scale=2; $_parsed_fade_in_step * 100" | bc)
+_fade_out_step=$(echo "scale=2; $_parsed_fade_out_step * 100" | bc)
+_no_fading_destroyed_argb="$(sedscripts get_kv --strict no-fading-destroyed-argb = dne $CONFIG_FILE)"
+_fade_delta="$(sedscripts get_kv --strict fade-delta = dne $CONFIG_FILE),1..10,1,1"
+
+
+_is_animations="$(sedscripts get_kv --strict animations = dne $CONFIG_FILE)"
+_animation_stiffness="$(sedscripts get_kv --strict animation-stiffness = dne $CONFIG_FILE)"
+_animation_dampening="$(sedscripts get_kv --strict animation-dampening = dne $CONFIG_FILE)"
+_animation_clamping="$(sedscripts get_kv --strict animation-clamping = dne $CONFIG_FILE)"
+_animation_window_mass="$(sedscripts get_kv --strict animation-window-mass = dne $CONFIG_FILE),0..3,0.01,2" # <default,lowerlimit..uperlimit,increment,decimalpoint>
+_current_animation_for_open_window="$(sedscripts get_kv --strict animation-for-open-window = dne $CONFIG_FILE)"
+_current_animation_for_unmap_window="$(sedscripts get_kv --strict animation-for-unmap-window = dne $CONFIG_FILE)"
+_current_animation_for_transient_window="$(sedscripts get_kv --strict animation-for-transient-window = dne $CONFIG_FILE)"
+_animation_directions_1="$_current_animation_for_open_window,zoom,squeeze,slide-up,slide-down,slide-left,slide-right,slide-in-center,slide-out-center,none"
+_animation_directions_2="$_current_animation_for_unmap_window,zoom,squeeze,slide-up,slide-down,slide-left,slide-right,slide-in-center,slide-out-center,none"
+_animation_directions_3="$_current_animation_for_transient_window,zoom,squeeze,slide-up,slide-down,slide-left,slide-right,slide-in-center,slide-out-center,none"
+
+
+_corner_radius="$(sedscripts get_kv --strict corner-radius = dne $CONFIG_FILE)"
+_active_opacity=$(echo "scale=2; $(sedscripts get_kv --strict active-opacity = dne $CONFIG_FILE) * 100" | bc)
+_inactive_opacity=$(echo "scale=2; $(sedscripts get_kv --strict inactive-opacity = dne $CONFIG_FILE) * 100" | bc)
+_frame_opacity=$(echo "scale=2; $(sedscripts get_kv --strict frame-opacity = dne $CONFIG_FILE) * 100" | bc)
+_inactive_dim=$(echo "scale=2; $(sedscripts get_kv --strict inactive-dim = dne $CONFIG_FILE) * 100" | bc)
+_inactive_opacity_override="$(sedscripts get_kv --strict inactive-opacity-override = dne $CONFIG_FILE)"
+
+_current_backend="$(sedscripts get_kv --strict backend = dne $CONFIG_FILE)"
+_current_log_level="$(sedscripts get_kv --strict log-level = dne $CONFIG_FILE)"
+_dithered_present="$(sedscripts get_kv --strict dithered-present = dne $CONFIG_FILE)"
+_vsync="$(sedscripts get_kv --strict vsync = dne $CONFIG_FILE)"
+_detect_rounded_corners="$(sedscripts get_kv --strict detect-rounded-corners = dne $CONFIG_FILE)"
+_detect_client_opacity="$(sedscripts get_kv --strict detect-client-opacity = dne $CONFIG_FILE)"
+_detect_transient="$(sedscripts get_kv --strict detect-transient = dne $CONFIG_FILE)"
+_glx_no_stencil="$(sedscripts get_kv --strict glx-no-stencil = dne $CONFIG_FILE)"
+_use_damage="$(sedscripts get_kv --strict use-damage = dne $CONFIG_FILE)"
+_backends="$_current_backend,xrender,glx,egl,xr_glx_hybrid"
+_log_levels="$_current_log_level,warn,low,high,urgent"
+
+
+##################################################################
+# for blur values
+_is_blur_background="$(sedscripts get_kv --strict blur-background = dne $CONFIG_FILE)"
+
+_current_blur_method="$(sedscripts get_kv --strict blur-method = dne $CONFIG_FILE)"
+
+_blur_size="$(sedscripts get_kv --strict blur-size = dne $CONFIG_FILE),0..100,0.1,2"
+
+_blur_deviation="$(sedscripts get_kv --strict blur-deviation = dne $CONFIG_FILE),0..100,0.1,2"
+
+_blur_strength="$(sedscripts get_kv --strict blur-strength = dne $CONFIG_FILE),0..100,0.1,2"
+
+_blur_background_frame="$(sedscripts get_kv --strict blur-background-frame = dne $CONFIG_FILE)"
+
+_blur_background_fixed="$(sedscripts get_kv --strict blur-background-fixed = dne $CONFIG_FILE)"
+
+_blur_methods="$_current_blur_method,gaussian,box,kernel,none"
+
+
+yad --plug=$PLUG --tabnum=1 --text="Choose the general properties in compositor" \
+    --form \
+    --separator="|" \
+    --item-separator="," \
+    --field="Backend (current)":RO \
+    --field="Choose Backend":CB \
+    --field="Dithered Present":SW \
+    --field="Vsync":SW \
+    --field="Detect Rounded Corners":SW \
+    --field="Detect Client Opacity":SW \
+    --field="Detect Transient":SW \
+    --field="Glx No Stencil":SW \
+    --field="Use Damage":SW \
+    --field="Current Log Level":RO \
+    --field="Choose Log Level":CB \
+    "$_current_backend" \
+    "$_backends" \
+    "$_dithered_present" \
+    "$_vsync" \
+    "$_detect_rounded_corners" \
+    "$_detect_client_opacity" \
+    "$_detect_transient" \
+    "$_glx_no_stencil" \
+    "$_use_damage" \
+    "$_current_log_level" \
+    "$_log_levels" \
+    1> $TMP_DIR/general_values.picom &
+
+
+
+yad --plug=$PLUG --tabnum=2 --text="Choose the shadow properties in compositor" \
+    --form \
+    --separator="|" \
+    --item-separator="," \
+    --field="Shadows":SW \
+    --field="Shadow Radius":SCL \
+    --field="Shadow Opacity (in %)":SCL \
+    --field="Shadow Offset X":NUM \
+    --field="Shadow Offset Y":NUM \
+    --field="Shadow Color":CLR \
+    "$_is_shadow" \
+    "$_shadow_radius" \
+    "$_shadow_opacity" \
+    "$_shadow_offset_x" \
+    "$_shadow_offset_y" \
+    "#${_shadow_color}" \
+    1> $TMP_DIR/shadow_values.picom &
+
+
+yad --plug=$PLUG --tabnum=3 --text="Choose the blur properties in compositor" \
+    --form \
+    --separator="|" \
+    --item-separator="," \
+    --field="Blur Background":SW \
+    --field="Blur Background Frame":SW \
+    --field="Blur Background Fixed":SW \
+    --field="Current Blur Method":RO \
+    --field="Choose Blur Method":CB \
+    --field="Blur Size (in px)":NUM \
+    --field="Blur Deviation (in px)":NUM \
+    --field="Blur Strength (in px)":NUM \
+    "$_is_blur_background" \
+    "$_blur_background_frame" \
+    "$_blur_background_fixed" \
+    "$_current_blur_method" \
+    "$_blur_methods" \
+    "$_blur_size" \
+    "$_blur_deviation" \
+    "$_blur_strength" \
+    1> $TMP_DIR/blur_values.picom &
+
+
+yad --plug=$PLUG --tabnum=4 --text="Choose the fading properties in the compositor" \
+    --form \
+    --separator="|" \
+    --item-separator="," \
+    --field="Fading":SW \
+    --field="Fade In Step (in ms)":SCL \
+    --field="Fade Out Step (in ms)":SCL \
+    --field="No Fading Destroyed ARGB":SW \
+    --field="Fade Delta (in s)":NUM \
+    "$_is_fading" \
+    "$_fade_in_step" \
+    "$_fade_out_step" \
+    "$_no_fading_destroyed_argb" \
+    "$_fade_delta" \
+    1> $TMP_DIR/fading_values.picom &
+
+
+yad --plug=$PLUG --tabnum=5 --text="Choose the animation properties in compositor" \
+    --form \
+    --separator="|" \
+    --item-separator="," \
+    --field="Animations":SW \
+    --field="Animation Stiffness":SCL \
+    --field="Animation Dampening":SCL \
+    --field="Animation Clamping":SW \
+    --field="Animation Window Mass":NUM \
+    --field="Current Animation for Open Window":RO \
+    --field="Select New Value":CB \
+    --field="Current Animation for Unmap Window":RO \
+    --field="Select New Value":CB \
+    --field="Current Animation for Transient Window":RO \
+    --field="Select New Value":CB \
+    "$_is_animations" \
+    "$_animation_stiffness" \
+    "$_animation_dampening" \
+    "$_animation_clamping" \
+    "$_animation_window_mass" \
+    "$_current_animation_for_open_window" \
+    "$_animation_directions_1" \
+    "$_current_animation_for_unmap_window" \
+    "$_animation_directions_2" \
+    "$_current_animation_for_transient_window" \
+    "$_animation_directions_3" \
+    1> $TMP_DIR/animations_values.picom &
+
+yad --plug=$PLUG --tabnum=6 --text="Choose the Window Properties and Transparency for compositor" \
+    --form \
+    --separator="|" \
+    --item-separator="," \
+    --field="Corner Radius":SCL \
+    --field="Active Opacity (in %)":SCL \
+    --field="Inactive Opacity (in %)":SCL \
+    --field="Frame Opacity (in %)":SCL \
+    --field="Inactive Opacity Override":SW \
+    --field="Inactive Dim (in %)":SCL \
+    "$_corner_radius" \
+    "$_active_opacity" \
+    "$_inactive_opacity" \
+    "$_frame_opacity" \
+    "$_inactive_opacity_override" \
+    "$_inactive_dim" \
+    1> $TMP_DIR/opacity_values.picom &
+
+yad --title="Picom Configuration Manager" \
+    --notebook \
+    --tab-pos=left \
+    --key=$PLUG \
+    --tab="General Settings" \
+    --tab="Shadows" \
+    --tab="Blur Background" \
+    --tab="Fading" \
+    --tab="Animations" \
+    --tab="Windows and Opacity"
+
+status=$?
+
+if [[ $status -ne 0 ]]; then
+    exit 
+fi
+#########################################################################
+# The Parsing Part Comes Here....
+# We are going to parse the values!!!
+
+########################################################################
+
+write_val (){
+    key=${1}
+    fval=${2}
+    sedscripts set_kv $key $(sedscripts get_kv --strict $key = dne $CONFIG_FILE) = $fval $CONFIG_FILE && echo "[$key] Success" || "[$key] Failed"
+}
+
+
+
+# Read general_values.picom
+IFS="|" read -r current_backend backend dithered_present vsync detect_rounded_corners detect_client_opacity detect_transient glx_no_stencil use_damage current_log_level log_level <<< "$(cat "$TMP_DIR/general_values.picom")"
+
+
+
+# Read shadow_values.picom
+IFS="|" read -r is_shadow shadow_radius shadow_opacity shadow_offset_x shadow_offset_y shadow_color <<< "$(cat "$TMP_DIR/shadow_values.picom")"
+
+
+# Read fading_values.picom
+IFS="|" read -r is_fading fade_in_step fade_out_step no_fading_destroyed_argb fade_delta <<< "$(cat "$TMP_DIR/fading_values.picom")"
+
+# Read blur_values.picom
+IFS="|" read -r is_blur_background blur_background_frame blur_background_fixed _ blur_method blur_size blur_deviation blur_strength <<< "$(cat "$TMP_DIR/blur_values.picom")"
+
+
+
+
+# Read animations_values.picom
+IFS="|" read -r is_animations animation_stiffness animation_dampening animation_clamping animation_window_mass _ animation_for_open_window _ animation_for_unmap_window _ animation_for_transient_window <<< "$(cat "$TMP_DIR/animations_values.picom")"
+
+
+# Read opacity_values.picom
+IFS="|" read -r corner_radius active_opacity inactive_opacity frame_opacity inactive_opacity_override inactive_dim <<< "$(cat "$TMP_DIR/opacity_values.picom")"
+
+
+# To Bool Command
+#
+to_bool() {
+  [[ ${1^^} == "TRUE" ]] && echo true || echo false
+}
+
+by_100 (){
+    echo "scale=2; ${1^^} / 100" | bc
+}
+
+
+
+
+dithered_present=$(to_bool "$dithered_present")
+vsync=$(to_bool "$vsync")
+detect_rounded_corners=$(to_bool "$detect_rounded_corners")
+detect_client_opacity=$(to_bool "$detect_client_opacity")
+detect_transient=$(to_bool "$detect_transient")
+glx_no_stencil=$(to_bool "$glx_no_stencil")
+use_damage=$(to_bool "$use_damage")
+
+is_shadow=$(to_bool "$is_shadow")
+shadow_opacity=$(by_100 "$shadow_opacity")
+shadow_color=$( echo "$shadow_color" | sed 's/#//')
+
+is_blur_background=$(to_bool "$is_blur_background")
+blur_background_frame=$(to_bool "$blur_background_frame")
+blur_background_fixed=$(to_bool "$blur_background_fixed")
+
+
+is_fading=$(to_bool "$is_fading")
+no_fading_destroyed_argb=$(to_bool "$no_fading_destroyed_argb")
+fade_in_step=$(by_100 "$fade_in_step")
+fade_out_step=$(by_100 "$fade_out_step")
+
+is_animations=$(to_bool "$is_animations")
+animation_clamping=$(to_bool "$animation_clamping")
+
+active_opacity=$(by_100 "$active_opacity")
+inactive_opacity=$(by_100 "$inactive_opacity")
+frame_opacity=$(by_100 "$frame_opacity")
+inactive_dim=$(by_100 "$inactive_dim")
+inactive_opacity_override=$(to_bool "$inactive_opacity_override")
+
+
+# or even shorter?
+# dithered_present=${dithered_present,,}
+# vsync=${vsync,,}
+# detect_rounded_corners=${detect_rounded_corners,,}
+# detect_client_opacity=${detect_client_opacity,,}
+# detect_transient=${detect_transient,,}
+# glx_no_stencil=${glx_no_stencil,,}
+# use_damage=${use_damage,,}
+
+echo "
+
+|____________________General Settings __________________________|
+
+backend : $backend
+dithered_present : $dithered_present
+vsync : $vsync
+detect_rounded_corners : $detect_rounded_corners
+detect_client_opacity : $detect_client_opacity
+detect_transient : $detect_transient
+glx_no_stencil : $glx_no_stencil
+use_damage : $use_damage
+log_level : $log_level
+
+|_____________________Shadow Settings __________________________|
+
+is_shadow : $is_shadow
+shadow_radius : $shadow_radius
+shadow_opacity : $shadow_opacity
+shadow_offset_x : $shadow_offset_x
+shadow_offset_y : $shadow_offset_y
+shadow_color : #$shadow_color
+
+
+|-----------------------Blur Settings---------------------------|
+
+is_blur_background : $is_blur_background
+blur_background_frame : $blur_background_frame
+blur_background_fixed : $blur_background_fixed
+blur_method : $blur_method
+blur_size : $blur_size
+blur_deviation : $blur_deviation
+blur_strength : $blur_strength
+
+|_______________________Fade Settings___________________________|
+
+is_fading : $is_fading
+fade_in_step : $fade_in_step
+fade_out_step : $fade_out_step
+no_fading_destroyed_argb : $no_fading_destroyed_argb
+fade_delta : $fade_delta
+
+|______________________Animation Settings_______________________|
+
+is_animations : $is_animations
+animation_stiffness : $animation_stiffness
+animation_dampening : $animation_dampening
+animation_clamping : $animation_clamping
+animation_window_mass : $animation_window_mass
+animation_for_open_window : $animation_for_open_window
+animation_for_unmap_window : $animation_for_unmap_window
+animation_for_transient_window : $animation_for_transient_window
+
+|______________________Opacity Settings___________________________|
+
+corner_radius : $corner_radius
+active_opacity : $active_opacity
+inactive_opacity : $inactive_opacity
+frame_opacity : $frame_opacity
+inactive_opacity_override : $inactive_opacity_override
+inactive_dim : $inactive_dim
+"
+
+write_val backend "$backend"
+write_val dithered-present "$dithered_present"
+write_val vsync "$vsync"
+write_val detect-rounded-corners "$detect_rounded_corners"
+write_val detect-client-opacity "$detect_client_opacity"
+write_val detect-transient "$detect_transient"
+write_val glx-no-stencil "$glx_no_stencil"
+write_val use-damage "$use_damage"
+write_val log-level "$log_level"
+
+write_val shadow "$is_shadow"
+write_val shadow-radius "$shadow_radius"
+write_val shadow-opacity "$shadow_opacity"
+write_val shadow-offset-x "$shadow_offset_x"
+write_val shadow-offset-y "$shadow_offset_y"
+
+write_val fading "$is_fading"
+write_val fade-in-step "$fade_in_step"
+write_val fade-out-step "$fade_out_step"
+write_val no-fading-destroyed-argb "$no_fading_destroyed_argb"
+write_val fade-delta "$fade_delta"
+
+write_val blur-background "$is_blur_background"
+write_val blur-method "$blur_method"
+write_val blur-size "$blur_size"
+write_val blur-deviation "$blur_deviation"
+write_val blur-strength "$blur_strength"
+write_val blur-background-frame "$blur_background_frame"
+write_val blur-background-fixed "$blur_background_fixed"
+
+write_val animations "$is_animations"
+write_val animation-stiffness "$animation_stiffness"
+write_val animation-dampening "$animation_dampening"
+write_val animation-clamping "$animation_clamping"
+write_val animation-window-mass "$animation_window_mass"
+write_val animation-for-open-window "$animation_for_open_window"
+write_val animation-for-unmap-window "$animation_for_unmap_window"
+write_val animation-for-transient-window "$animation_for_transient_window"
+
+write_val corner-radius "$corner_radius"
+write_val active-opacity "$active_opacity"
+write_val inactive-opacity "$inactive_opacity"
+write_val frame-opacity "$frame_opacity"
+write_val inactive-opacity-override "$inactive_opacity_override"
+write_val inactive-dim "$inactive_dim"
+
+sedscripts set_kv shadow-color "$_shadow_color" = "$shadow_color" $CONFIG_FILE && echo "[shadow-color] Success" || echo "[shadow-color] Failed"
+
+
+rm -rf $TMP_DIR
